@@ -1,0 +1,45 @@
+{
+  "sigma": 0.1,
+  "validation_seasons": [
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2021
+  ],
+  "per_season": [
+    {
+      "season": 2022,
+      "inside80": 14,
+      "n": 20,
+      "mae_dc": 5.1995249999999995,
+      "mae_pace": 5.676666666666665,
+      "champion": "Man City",
+      "p_champion": 0.68125
+    },
+    {
+      "season": 2023,
+      "inside80": 15,
+      "n": 20,
+      "mae_dc": 4.762650000000001,
+      "mae_pace": 6.2666666666666675,
+      "champion": "Man City",
+      "p_champion": 0.50725
+    },
+    {
+      "season": 2024,
+      "inside80": 13,
+      "n": 20,
+      "mae_dc": 6.306087499999999,
+      "mae_pace": 6.195555555555556,
+      "champion": "Liverpool",
+      "p_champion": 0.8195
+    }
+  ],
+  "inside80": 42,
+  "team_seasons": 60,
+  "coverage80": 0.7,
+  "mae_dc": 5.4227541666666665,
+  "mae_pace": 6.046296296296295
+}
