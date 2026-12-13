@@ -1,0 +1,24 @@
+{
+  "level": 0.8,
+  "half_width_points": 7.752250000000004,
+  "calibration_seasons": [
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2021
+  ],
+  "test_seasons": [
+    2022,
+    2023,
+    2024
+  ],
+  "conformal_inside": 40,
+  "team_seasons": 60,
+  "conformal_coverage": 0.6666666666666666,
+  "conformal_mean_width": 15.504500000000007,
+  "monte_carlo_inside": 42,
+  "monte_carlo_coverage": 0.7,
+  "monte_carlo_mean_width": 14.916666666666666
+}

@@ -2,7 +2,7 @@ import sys, numpy as np, pandas as pd
 import os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 import metrics as M
 from data import load; from elo import run_elo; from features import team_form
-from dixon_coles import DixonColes; from market import implied, kelly_backtest
+from dixon_coles import DixonColes; from market import implied, kelly_backtest, compare_to_market; from simulate import conformal_q
 
 def test_rps_properties():
     y = np.array([0, 1, 2])
@@ -44,3 +44,19 @@ def test_market_helpers():
     rng = np.random.default_rng(0); P = np.tile([.5, .3, .2], (4000, 1)); y = rng.choice(3, 4000, p=[.5, .3, .2])
     r = kelly_backtest(P, np.tile([2.3, 3.6, 5.5], (4000, 1)), y)               # true edge exists in the fixture
     assert r["bets"] > 0 and r["final_bankroll"] > 1
+
+def test_conformal_q_finite_sample_rule():
+    r = np.arange(1, 10)                                    # n=9, level .8 -> k=ceil(10*.8)=8 -> 8th smallest |r|
+    assert conformal_q(r, .8) == 8 and conformal_q(-r, .8) == 8
+    assert conformal_q(r, .99) == 9                          # k > n falls back to the maximum
+
+def test_compare_to_market_on_synthetic_odds():
+    rng = np.random.default_rng(3); n = 600; P = rng.dirichlet([5, 3, 4], n); y = np.array([rng.choice(3, p=p) for p in P])
+    d = pd.date_range("2023-01-01", periods=n); pred = pd.DataFrame({"Date": d, "HomeTeam": "A", "AwayTeam": [f"T{i}" for i in range(n)], "y": y})
+    for c, k in zip("HDA", range(3)): pred[f"p_elo_logit_{c}"] = P[:, k]
+    odds = pred[["Date", "HomeTeam", "AwayTeam"]].copy()
+    for c, k in zip("HDA", range(3)): odds[f"B365{c}"] = 1 / (P[:, k] * 1.05)       # market that knows the truth, 5% margin
+    r = compare_to_market(pred, odds, models=("elo_logit",), n_boot=200)
+    assert r["n_matches"] == n and abs(r["elo_logit"]["minus_market"]) < 1e-9       # identical probabilities -> identical RPS
+    import pytest
+    with pytest.raises(ValueError): compare_to_market(pred, odds.iloc[:100], models=("elo_logit",))

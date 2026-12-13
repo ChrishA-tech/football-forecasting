@@ -6,7 +6,7 @@ from dixon_coles import DixonColes
 
 def pts(hg, ag): return np.where(hg > ag, 3, np.where(hg == ag, 1, 0)), np.where(ag > hg, 3, np.where(hg == ag, 1, 0))
 
-def simulate_season(df, season, hl, reg, sigma, k_played=190, n_sims=4000, seed=0):
+def simulate_season(df, season, hl, reg, sigma, k_played=190, n_sims=4000, seed=0, arrays=False):
     d = df[df.season == season].sort_values(["Date", "mid"]).reset_index(drop=True)
     played, rem = d.iloc[:k_played], d.iloc[k_played:]
     teams = sorted(set(d.HomeTeam) | set(d.AwayTeam)); ti = {t: i for i, t in enumerate(teams)}; T = len(teams)
@@ -23,9 +23,27 @@ def simulate_season(df, season, hl, reg, sigma, k_played=190, n_sims=4000, seed=
     np.add.at(actual, d.HomeTeam.map(ti).values, fa); np.add.at(actual, d.AwayTeam.map(ti).values, fb)
     lo, up, mean = np.percentile(sim, 10, 0), np.percentile(sim, 90, 0), sim.mean(0); pace = p0 / g0 * 38
     champ = int(actual.argmax()); noisy = sim + rng.random(sim.shape) * 1e-3
-    return dict(season=int(season), inside80=int(((actual >= lo) & (actual <= up)).sum()), n=T,
-                mae_dc=float(np.abs(mean - actual).mean()), mae_pace=float(np.abs(pace - actual).mean()),
-                champion=teams[champ], p_champion=float((noisy.argmax(1) == champ).mean()))
+    out = dict(season=int(season), inside80=int(((actual >= lo) & (actual <= up)).sum()), n=T,
+               mae_dc=float(np.abs(mean - actual).mean()), mae_pace=float(np.abs(pace - actual).mean()),
+               champion=teams[champ], p_champion=float((noisy.argmax(1) == champ).mean()))
+    if arrays: out.update(mean=mean, actual=actual, width=float((up - lo).mean()))
+    return out
+
+def conformal_q(residuals, level=0.8):
+    """Split-conformal half-width: the ceil((n+1)*level)-th smallest absolute residual (finite-sample correction)."""
+    r = np.sort(np.abs(np.asarray(residuals, float))); k = int(np.ceil((len(r) + 1) * level))
+    return float(r[min(k, len(r)) - 1])
+
+def conformal_coverage(df, hl, reg, sigma, cal_seasons, test_seasons, level=0.8, **kw):
+    """Calibrate interval half-width on EARLIER seasons only, then measure coverage on the test seasons."""
+    cal = [simulate_season(df, s, hl, reg, sigma, arrays=True, **kw) for s in cal_seasons]
+    q = conformal_q(np.concatenate([c["actual"] - c["mean"] for c in cal]), level)
+    tst = [simulate_season(df, s, hl, reg, sigma, arrays=True, **kw) for s in test_seasons]
+    inside = sum(int((np.abs(t["actual"] - t["mean"]) <= q).sum()) for t in tst); n = sum(t["n"] for t in tst)
+    mc_inside, mc_w = sum(t["inside80"] for t in tst), float(np.mean([t["width"] for t in tst]))
+    return dict(level=level, half_width_points=q, calibration_seasons=list(cal_seasons), test_seasons=list(test_seasons),
+                conformal_inside=inside, team_seasons=n, conformal_coverage=inside / n, conformal_mean_width=2 * q,
+                monte_carlo_inside=mc_inside, monte_carlo_coverage=mc_inside / n, monte_carlo_mean_width=mc_w)
 
 def tune_sigma(df, hl, reg, seasons=(2015, 2016, 2017, 2018, 2019, 2021), grid=(0.0, 0.05, 0.1, 0.15, 0.2, 0.3)):
     best = None

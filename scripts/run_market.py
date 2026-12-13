@@ -1,12 +1,17 @@
-"""Usage: python scripts/run_market.py  (needs football-data.co.uk E0 files in data/odds/, with B365H/B365D/B365A)."""
-import sys, glob, pandas as pd, numpy as np
+"""Usage: python scripts/run_market.py [--kelly]
+Needs football-data.co.uk E0 files for 2022/23, 2023/24 and 2024/25 in data/odds/ (run scripts/fetch_odds.sh). Compares model RPS with
+the Bet365 closing-style implied probabilities on the same matches. --kelly adds a staking simulation: treat it as a diagnostic only,
+it is not evidence of a profitable strategy."""
+import sys, glob, json, pandas as pd
 sys.path.insert(0, "src")
-from market import implied, kelly_backtest; import metrics as M
+from market import compare_to_market, implied, kelly_backtest
 pred = pd.read_csv("results/test_predictions.csv", parse_dates=["Date"])
-raw = pd.concat([pd.read_csv(f, encoding="latin-1") for f in sorted(glob.glob("data/odds/*.csv"))])
-raw["Date"] = pd.to_datetime(raw["Date"], dayfirst=True)
-m = pred.merge(raw[["Date", "HomeTeam", "AwayTeam", "B365H", "B365D", "B365A"]], on=["Date", "HomeTeam", "AwayTeam"]).dropna()
-y = m.y.values; odds = m[["B365H", "B365D", "B365A"]].values; mk = implied(*odds.T)
-for name in ["elo_logit", "dixon_coles", "lgbm_stack_cal", "ensemble3"]:
-    P = m[[f"p_{name}_{c}" for c in "HDA"]].values
-    print(name, "RPS", round(M.rps(P, y), 4), "| market RPS", round(M.rps(mk, y), 4), "|", kelly_backtest(P, odds, y))
+files = sorted(glob.glob("data/odds/*.csv"))
+if not files: raise SystemExit("No files in data/odds/. Run scripts/fetch_odds.sh first.")
+raw = pd.concat([pd.read_csv(f, encoding="latin-1") for f in files]); raw["Date"] = pd.to_datetime(raw["Date"], dayfirst=True)
+res = compare_to_market(pred, raw); json.dump(res, open("results/market.json", "w"), indent=2); print(json.dumps(res, indent=1))
+if "--kelly" in sys.argv:
+    m = pred.merge(raw[["Date", "HomeTeam", "AwayTeam", "B365H", "B365D", "B365A"]], on=["Date", "HomeTeam", "AwayTeam"]).dropna()
+    odds = m[["B365H", "B365D", "B365A"]].values
+    for name in ["elo_logit", "dixon_coles", "ensemble3"]:
+        print(name, kelly_backtest(m[[f"p_{name}_{c}" for c in "HDA"]].values, odds, m.y.values.astype(int)))
