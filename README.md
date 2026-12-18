@@ -36,3 +36,21 @@ pip install -r requirements.txt
 python -m pytest -q tests          # 5 tests incl. no-leakage and parameter-recovery checks
 python src/report.py               # backtest + simulation + results/ (about 1 minute)
 ```
+
+## Data source and retrieval
+
+- Source: bundled historical CSV files in `data/raw/` (`e0_1011.csv` to `e0_2425.csv`), described above as the open `datasets/football-datasets` mirror of football-data.co.uk. The main pipeline reads these local files only; it does not fetch live data at run time, and the repository does not record the original retrieval date, so treat the files as a fixed historical snapshot covering 2010/11 to 2024/25.
+- Optional odds: `scripts/fetch_odds.sh` downloads the 2022/23, 2023/24 and 2024/25 E0 files from `https://www.football-data.co.uk/mmz4281/<season>/E0.csv` into `data/odds/` with `curl -fsSL`. Record the date you run it alongside any market comparison you publish. That comparison has not been run on real odds yet; market code is tested on synthetic fixtures only.
+
+## Error handling
+
+- `src/data.py` selects a fixed column list, so a source file missing one of those columns fails loudly instead of silently dropping it, and an assertion stops the load if any selected value is missing.
+- `scripts/run_market.py` exits with a clear message when `data/odds/` is empty, and `src/market.py` raises `ValueError` when fewer than 90 percent of test matches join to odds, which guards against team-name or date mismatches producing a partial benchmark.
+- `scripts/fetch_odds.sh` uses `set -euo pipefail` and `curl -f`, so a failed download stops the script rather than leaving a partial file to be read as data.
+
+## Error analysis and limitations
+
+- The strongest held-out result is the simple Elo plus logistic model (RPS 0.1996); Dixon-Coles, the LightGBM stack and the ensemble do not significantly beat it, so added complexity is not justified by these results.
+- Season-total intervals are too narrow: the Monte Carlo 80 percent intervals covered 42 of 60 team-seasons (70 percent) and the split-conformal variant covered 40 of 60 (66.7 percent). Do not present either as calibrated 80 percent intervals.
+- There is no bookmaker-market benchmark and no profit or ROI claim. Inputs are results and basic match statistics only - no lineups, injuries, expected goals or in-play information - and promoted or relegated squads are handled only through the same rolling features as every other team.
+- Coverage is not measured; CI runs the pytest suite in `tests/` (see Run above).
